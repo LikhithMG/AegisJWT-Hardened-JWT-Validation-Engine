@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AegisJWT — Hardened JWT Validation Engine with Zero-Trust Header Policy, Algorithm Confusion Prevention, and Real-Time Attack Telemetry">
+    <title>AegisJWT — Hardened JWT Validation Engine</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+</head>
+<body>
+
+    <!-- Attack Flash Overlay -->
+    <div id="attackFlash" class="attack-flash"></div>
+
+    <!-- ═══════════════════════════════════════════════ HEADER ═══════════════════════════════════════════════ -->
+    <header class="app-header">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="logo-icon">🛡️</div>
+                <div>
+                    <div class="logo-text">AEGIS JWT</div>
+                    <div class="logo-subtitle">Hardened Validation Engine</div>
+                </div>
+            </div>
+            <div class="header-status">
+                <div class="status-indicator">
+                    <div id="statusDot" class="status-dot"></div>
+                    <span id="engineStatus">Engine Online</span>
+                </div>
+                <div class="ws-clients">
+                    <span>📡</span>
+                    <span id="wsClientCount">0 clients</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ═══════════════════════════════════════════════ MAIN ═══════════════════════════════════════════════ -->
+    <main class="app-main">
+
+        <!-- Tab Navigation -->
+        <nav class="tab-nav">
+            <button class="tab-btn active" data-tab="dashboard" id="tabDashboard">
+                <span class="tab-icon">📊</span>
+                SOC Dashboard
+            </button>
+            <button class="tab-btn" data-tab="validator" id="tabValidator">
+                <span class="tab-icon">🔐</span>
+                JWT Validator
+            </button>
+            <button class="tab-btn" data-tab="simulator" id="tabSimulator">
+                <span class="tab-icon">💣</span>
+                Attack Simulator
+            </button>
+            <button class="tab-btn" data-tab="flow" id="tabFlow">
+                <span class="tab-icon">🔗</span>
+                Security Flow
+            </button>
+        </nav>
+
+        <!-- ═══════════════ TAB: SOC DASHBOARD ═══════════════ -->
+        <section id="panelDashboard" class="tab-content active">
+
+            <!-- Stats Grid -->
+            <div class="stats-grid">
+                <div class="stat-card cyan">
+                    <span class="stat-label">Total Requests</span>
+                    <span class="stat-value cyan" id="statTotalRequests">0</span>
+                    <span class="stat-sub" id="statUptime">Uptime: 0s</span>
+                </div>
+                <div class="stat-card green">
+                    <span class="stat-label">Validated Tokens</span>
+                    <span class="stat-value green" id="statValidTokens">0</span>
+                    <span class="stat-sub" id="statValidRate">0% pass rate</span>
+                </div>
+                <div class="stat-card crimson">
+                    <span class="stat-label">Attacks Blocked</span>
+                    <span class="stat-value crimson" id="statAttacksBlocked">0</span>
+                    <span class="stat-sub" id="statBlockRate">0% block rate</span>
+                </div>
+                <div class="stat-card amber">
+                    <span class="stat-label">Banned IPs</span>
+                    <span class="stat-value amber" id="statBannedIPs">0</span>
+                    <span class="stat-sub" id="statTrackedIPs">0 tracked</span>
+                </div>
+            </div>
+
+            <!-- Dashboard Grid -->
+            <div class="dashboard-grid">
+                <!-- Live Threat Feed -->
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">📡</span>
+                        Live Threat Feed
+                    </div>
+                    <div id="threatFeed" class="threat-feed">
+                        <div class="empty-state">
+                            <div class="icon">🔍</div>
+                            <div class="title">Monitoring Active</div>
+                            <div class="desc">Waiting for incoming token validation requests...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Attack Type Breakdown -->
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">📈</span>
+                        Attack Type Breakdown
+                    </div>
+                    <div id="attackBreakdown" class="attack-bars">
+                        <div class="empty-state">
+                            <div class="icon">🛡️</div>
+                            <div class="title">No Attacks Detected</div>
+                            <div class="desc">All systems nominal. Use the attack simulator to test defenses.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════ TAB: JWT VALIDATOR ═══════════════ -->
+        <section id="panelValidator" class="tab-content">
+            <div class="validator-section">
+                <!-- Input Panel -->
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">📋</span>
+                        Token Input
+                    </div>
+                    <div class="token-input-group">
+                        <textarea 
+                            id="tokenInput" 
+                            class="token-textarea" 
+                            placeholder="Paste your JWT token here...&#10;&#10;eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIiwiZXhwIjo5OTk5OTk5OTk5fQ.signature"
+                            spellcheck="false"
+                        ></textarea>
+                        <div class="btn-group">
+                            <button class="btn btn-cyan" id="btnValidate" onclick="validateToken()">
+                                🔍 Validate Token
+                            </button>
+                            <button class="btn btn-ghost" id="btnGenerate" onclick="generateToken()">
+                                🔑 Generate Test Token
+                            </button>
+                            <button class="btn btn-ghost" id="btnClear" onclick="clearValidator()">
+                                🧹 Clear
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Result Panel -->
+                <div class="glass-card result-panel">
+                    <div class="card-title">
+                        <span class="icon">🔬</span>
+                        Validation Result
+                    </div>
+                    <div id="validationResult">
+                        <div class="result-placeholder">
+                            <div class="icon">🛡️</div>
+                            <p>Enter a JWT token and click <strong>Validate</strong> to run it through the hardened validation engine.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════ TAB: ATTACK SIMULATOR ═══════════════ -->
+        <section id="panelSimulator" class="tab-content">
+            <div class="attack-simulator">
+                <!-- Attack Type Selection -->
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">💣</span>
+                        Select Attack Vector
+                    </div>
+                    <div class="attack-cards" id="attackCards">
+                        <div class="attack-card" data-attack="alg_none" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">🚫</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">Algorithm None Attack</div>
+                                <div class="attack-card-desc">Sets alg header to "none" — bypasses signature check</div>
+                            </div>
+                        </div>
+                        <div class="attack-card" data-attack="algorithm_confusion" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">🔀</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">Algorithm Confusion (RS→HS)</div>
+                                <div class="attack-card-desc">HS256 with RSA public key as HMAC secret</div>
+                            </div>
+                        </div>
+                        <div class="attack-card" data-attack="kid_injection" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">💉</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">KID Path Traversal</div>
+                                <div class="attack-card-desc">KID set to ../../../../etc/passwd</div>
+                            </div>
+                        </div>
+                        <div class="attack-card" data-attack="expired" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">⏰</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">Expired Token</div>
+                                <div class="attack-card-desc">Valid signature but past expiration date</div>
+                            </div>
+                        </div>
+                        <div class="attack-card" data-attack="invalid_signature" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">✂️</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">Invalid Signature</div>
+                                <div class="attack-card-desc">Tampered payload with corrupted signature</div>
+                            </div>
+                        </div>
+                        <div class="attack-card" data-attack="replay" onclick="selectAttack(this)">
+                            <span class="attack-card-icon">🔁</span>
+                            <div class="attack-card-info">
+                                <div class="attack-card-name">Replay Attack</div>
+                                <div class="attack-card-desc">Same JTI submitted twice — tests replay detection</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 16px;">
+                        <button class="btn btn-crimson" id="btnLaunchAttack" onclick="launchAttack()" style="width:100%">
+                            ⚡ Launch Attack Simulation
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Attack Result Panel -->
+                <div class="glass-card attack-result-panel">
+                    <div class="card-title">
+                        <span class="icon">📋</span>
+                        Attack Result
+                    </div>
+                    <div id="attackResult">
+                        <div class="result-placeholder">
+                            <div class="icon">💣</div>
+                            <p>Select an attack type and launch the simulation to see how AegisJWT neutralizes the exploit.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ═══════════════ TAB: SECURITY FLOW ═══════════════ -->
+        <section id="panelFlow" class="tab-content">
+            <div class="dashboard-grid">
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">🔗</span>
+                        Hardened Validation Pipeline
+                    </div>
+                    <div class="flow-visualization" id="flowVisualization">
+                        <!-- Token Entry -->
+                        <div class="flow-layer" id="flowInput" data-layer="input">
+                            <div class="flow-icon">📨</div>
+                            <div class="flow-info">
+                                <div class="flow-name">Incoming Token</div>
+                                <div class="flow-desc">Raw JWT received from client request</div>
+                            </div>
+                            <span class="flow-status waiting" id="flowInputStatus">WAITING</span>
+                        </div>
+
+                        <div class="flow-connector" id="connector1"></div>
+
+                        <!-- Layer 1 -->
+                        <div class="flow-layer" id="flowLayer1" data-layer="layer1">
+                            <div class="flow-icon">🛡️</div>
+                            <div class="flow-info">
+                                <div class="flow-name">Pre-Validation Shield</div>
+                                <div class="flow-desc">Structure check • Size guard • Header strip • Rate limit</div>
+                            </div>
+                            <span class="flow-status waiting" id="flowLayer1Status">WAITING</span>
+                        </div>
+
+                        <div class="flow-connector" id="connector2"></div>
+
+                        <!-- Layer 2 -->
+                        <div class="flow-layer" id="flowLayer2" data-layer="layer2">
+                            <div class="flow-icon">🔐</div>
+                            <div class="flow-info">
+                                <div class="flow-name">Crypto Trust Engine</div>
+                                <div class="flow-desc">Server-side algo enforcement • KID mapping • Signature verify</div>
+                            </div>
+                            <span class="flow-status waiting" id="flowLayer2Status">WAITING</span>
+                        </div>
+
+                        <div class="flow-connector" id="connector3"></div>
+
+                        <!-- Layer 3 -->
+                        <div class="flow-layer" id="flowLayer3" data-layer="layer3">
+                            <div class="flow-icon">🔒</div>
+                            <div class="flow-info">
+                                <div class="flow-name">Post-Validation Security</div>
+                                <div class="flow-desc">JTI replay check • Context binding • Claims validation</div>
+                            </div>
+                            <span class="flow-status waiting" id="flowLayer3Status">WAITING</span>
+                        </div>
+
+                        <div class="flow-connector" id="connector4"></div>
+
+                        <!-- Final -->
+                        <div class="flow-layer" id="flowFinal" data-layer="final">
+                            <div class="flow-icon">✅</div>
+                            <div class="flow-info">
+                                <div class="flow-name">Validated & Accepted</div>
+                                <div class="flow-desc">Token passed all security layers — claims delivered to application</div>
+                            </div>
+                            <span class="flow-status waiting" id="flowFinalStatus">WAITING</span>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 20px;">
+                        <div class="btn-group" style="justify-content: center;">
+                            <button class="btn btn-cyan" onclick="runFlowDemo('valid')">
+                                ✅ Simulate Valid Token Flow
+                            </button>
+                            <button class="btn btn-crimson" onclick="runFlowDemo('attack')">
+                                ❌ Simulate Attack Flow
+                            </button>
+                            <button class="btn btn-ghost" onclick="resetFlow()">
+                                🔄 Reset
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Processing Metrics -->
+                <div class="glass-card">
+                    <div class="card-title">
+                        <span class="icon">⚡</span>
+                        Processing Metrics
+                    </div>
+                    <div class="metrics-row">
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricPreCrypto">< 1ms</span>
+                            <span class="metric-label">Pre-Crypto</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricCrypto">~5ms</span>
+                            <span class="metric-label">Crypto Verify</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricPostValidation">~2ms</span>
+                            <span class="metric-label">Post-Validate</span>
+                        </div>
+                    </div>
+                    <div class="metrics-row" style="margin-top: 12px;">
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricTotalTime">~8ms</span>
+                            <span class="metric-label">Total Latency</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricThroughput">10K+</span>
+                            <span class="metric-label">Req/sec</span>
+                        </div>
+                        <div class="metric-item">
+                            <span class="metric-value" id="metricAlgorithm">RS256</span>
+                            <span class="metric-label">Algorithm</span>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 24px;">
+                        <div class="card-title">
+                            <span class="icon">🔑</span> 
+                            Key Information
+                        </div>
+                        <table class="info-table">
+                            <tr>
+                                <td>Active KID</td>
+                                <td id="infoKID">rsa-2024</td>
+                            </tr>
+                            <tr>
+                                <td>Key Type</td>
+                                <td>RSA (2048-bit)</td>
+                            </tr>
+                            <tr>
+                                <td>Algorithm</td>
+                                <td>RS256 (RSASSA-PKCS1-v1_5 + SHA-256)</td>
+                            </tr>
+                            <tr>
+                                <td>Banned Algos</td>
+                                <td style="color: var(--crimson);">none, HS256, HS384, HS512</td>
+                            </tr>
+                            <tr>
+                                <td>JWKS Endpoint</td>
+                                <td>/api/dashboard/.well-known/jwks.json</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Scripts -->
+    <script src="js/websocket.js"></script>
+    <script src="js/dashboard.js"></script>
+    <script src="js/validator.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
