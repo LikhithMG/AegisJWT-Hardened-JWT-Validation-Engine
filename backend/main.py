@@ -132,12 +132,19 @@ async def health():
 
 # Serve frontend static files
 frontend_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend")
+
 if os.path.exists(frontend_dir):
-    app.mount("/static", StaticFiles(directory=frontend_dir), name="static")
+    # Mount subdirectories individually to allow root-level relative paths
+    # This ensures that <link href="css/style.css"> works from the root
+    for item in os.listdir(frontend_dir):
+        item_path = os.path.join(frontend_dir, item)
+        if os.path.isdir(item_path):
+            app.mount(f"/{item}", StaticFiles(directory=item_path), name=item)
 
     @app.get("/")
     async def serve_frontend():
-        return FileResponse(os.path.join(frontend_dir, "index.html"))
+        index_path = os.path.join(frontend_dir, "index.html")
+        return FileResponse(index_path)
 
 
 if __name__ == "__main__":

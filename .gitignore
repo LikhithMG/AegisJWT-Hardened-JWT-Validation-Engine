@@ -37,3 +37,4 @@ aegisjwt.log
 
 # Node (if dev server used)
 node_modules/
+package-lock.json
