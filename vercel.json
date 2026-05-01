@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "name": "aegisjwt",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/frontend/$1"
+    }
+  ]
+}
