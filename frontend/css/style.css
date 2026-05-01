@@ -240,6 +240,11 @@ body::after {
     box-shadow: 0 0 8px var(--crimson);
 }
 
+.status-dot.demo {
+    background: var(--amber);
+    box-shadow: 0 0 8px var(--amber);
+}
+
 @keyframes statusBlink {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }

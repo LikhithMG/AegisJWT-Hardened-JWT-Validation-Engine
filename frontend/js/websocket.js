@@ -1,22 +1,34 @@
 /**
  * AegisJWT — WebSocket Manager
  * Manages real-time connection to the backend threat feed.
+ * Supports demo mode when backend is unavailable (e.g. GitHub Pages).
  */
 
-const WS_URL = `ws://${window.location.hostname}:8000/ws/threats`;
+// Detect if we're running on a static host (GitHub Pages, etc.)
+const IS_STATIC_HOST = window.location.hostname.includes('github.io') ||
+                       window.location.protocol === 'file:';
+const WS_URL = IS_STATIC_HOST ? null : `ws://${window.location.hostname}:8000/ws/threats`;
 
 class ThreatWebSocket {
     constructor() {
         this.ws = null;
         this.isConnected = false;
         this.reconnectAttempts = 0;
-        this.maxReconnectAttempts = 10;
+        this.maxReconnectAttempts = IS_STATIC_HOST ? 0 : 3;
         this.reconnectDelay = 2000;
         this.listeners = [];
         this.pingInterval = null;
+        this.demoMode = IS_STATIC_HOST;
     }
 
     connect() {
+        // If on static host, go straight to demo mode
+        if (this.demoMode || !WS_URL) {
+            console.log('[AegisWS] Running in Demo Mode (no backend)');
+            this.updateStatusUI(false, true);
+            return;
+        }
+
         try {
             this.ws = new WebSocket(WS_URL);
 
@@ -51,7 +63,6 @@ class ThreatWebSocket {
 
             this.ws.onclose = () => {
                 this.isConnected = false;
-                this.updateStatusUI(false);
                 clearInterval(this.pingInterval);
                 console.log('[AegisWS] Disconnected');
                 this.attemptReconnect();
@@ -62,13 +73,15 @@ class ThreatWebSocket {
             };
         } catch (e) {
             console.warn('[AegisWS] Failed to connect:', e);
-            this.updateStatusUI(false);
+            this.updateStatusUI(false, true);
         }
     }
 
     attemptReconnect() {
         if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-            console.warn('[AegisWS] Max reconnect attempts reached');
+            console.log('[AegisWS] Backend unavailable — entering Demo Mode');
+            this.demoMode = true;
+            this.updateStatusUI(false, true);
             return;
         }
         this.reconnectAttempts++;
@@ -81,13 +94,16 @@ class ThreatWebSocket {
         this.listeners.push(callback);
     }
 
-    updateStatusUI(online) {
+    updateStatusUI(online, demo) {
         const dot = document.getElementById('statusDot');
         const status = document.getElementById('engineStatus');
         if (dot && status) {
             if (online) {
                 dot.className = 'status-dot';
                 status.textContent = 'Engine Online';
+            } else if (demo) {
+                dot.className = 'status-dot demo';
+                status.textContent = 'Demo Mode';
             } else {
                 dot.className = 'status-dot offline';
                 status.textContent = 'Reconnecting...';

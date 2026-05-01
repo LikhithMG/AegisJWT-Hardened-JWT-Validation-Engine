@@ -1,9 +1,12 @@
 /**
  * AegisJWT — SOC Dashboard Manager
  * Handles statistics polling, threat feed rendering, and attack charts.
+ * Supports demo mode when backend is unavailable (e.g. GitHub Pages).
  */
 
-const API_BASE = `http://${window.location.hostname}:8000`;
+const API_BASE = (typeof IS_STATIC_HOST !== 'undefined' && IS_STATIC_HOST)
+    ? null
+    : `http://${window.location.hostname}:8000`;
 
 class Dashboard {
     constructor() {
@@ -32,6 +35,8 @@ class Dashboard {
     }
 
     async fetchStats() {
+        // Skip polling in demo mode (no backend)
+        if (!API_BASE) return;
         try {
             const res = await fetch(`${API_BASE}/api/dashboard/stats`);
             if (!res.ok) return;

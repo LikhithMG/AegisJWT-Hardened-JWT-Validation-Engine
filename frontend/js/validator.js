@@ -1,9 +1,132 @@
 /**
  * AegisJWT — JWT Validator & Attack Simulator UI Logic
  * Handles token validation, attack simulation, and result rendering.
+ * Supports demo mode when backend is unavailable (e.g. GitHub Pages).
  */
 
-const VALIDATOR_API = `http://${window.location.hostname}:8000/api`;
+const VALIDATOR_API = (typeof IS_STATIC_HOST !== 'undefined' && IS_STATIC_HOST)
+    ? null
+    : `http://${window.location.hostname}:8000/api`;
+
+// ═══════════════════════════════════════════════════════════════
+// DEMO MODE — Simulated responses when backend is unavailable
+// ═══════════════════════════════════════════════════════════════
+
+function isDemoMode() {
+    return !VALIDATOR_API || (typeof IS_STATIC_HOST !== 'undefined' && IS_STATIC_HOST);
+}
+
+function generateDemoValidation(token) {
+    const parts = token.split('.');
+    const isValidFormat = parts.length === 3;
+    let headerClaims = null;
+    let claims = null;
+
+    try {
+        headerClaims = JSON.parse(atob(parts[0]));
+    } catch (e) { headerClaims = { error: 'Could not decode header' }; }
+
+    try {
+        claims = JSON.parse(atob(parts[1]));
+    } catch (e) { claims = null; }
+
+    // Check for attack patterns in the token
+    const headerStr = JSON.stringify(headerClaims || {}).toLowerCase();
+    const isAlgNone = headerClaims?.alg === 'none' || headerClaims?.alg === 'None';
+    const isHsWithRsa = headerClaims?.alg === 'HS256' && headerClaims?.typ === 'JWT';
+    const isKidInjection = headerClaims?.kid && (headerClaims.kid.includes('..') || headerClaims.kid.includes('/'));
+    const isExpired = claims?.exp && (claims.exp * 1000) < Date.now();
+    const isInvalidSig = !isValidFormat || parts[2]?.length < 10;
+
+    let attackDetected = null;
+    let attackDetail = null;
+    let layerStopped = null;
+    let riskScore = 5;
+
+    if (isAlgNone) {
+        attackDetected = 'NONE_ALGORITHM_ATTACK';
+        attackDetail = 'Token uses alg:none — signature bypass attempt blocked by Pre-Validation Shield';
+        layerStopped = 'Pre-Validation Shield';
+        riskScore = 95;
+    } else if (isHsWithRsa) {
+        attackDetected = 'ALGORITHM_CONFUSION_ATTACK';
+        attackDetail = 'HS256 algorithm detected on RS256-only server — algorithm confusion attack neutralized';
+        layerStopped = 'Crypto Trust Engine';
+        riskScore = 90;
+    } else if (isKidInjection) {
+        attackDetected = 'KID_INJECTION_ATTACK';
+        attackDetail = `KID contains path traversal: "${headerClaims.kid}" — injection attempt blocked`;
+        layerStopped = 'Pre-Validation Shield';
+        riskScore = 92;
+    } else if (isExpired) {
+        attackDetected = 'EXPIRED_TOKEN';
+        attackDetail = 'Token exp claim is in the past — expired token rejected';
+        layerStopped = 'Post-Validation Security';
+        riskScore = 40;
+    } else if (isInvalidSig) {
+        attackDetected = 'INVALID_SIGNATURE';
+        attackDetail = 'Token signature could not be verified — tampered or corrupted token';
+        layerStopped = 'Crypto Trust Engine';
+        riskScore = 75;
+    }
+
+    const valid = !attackDetected;
+    const steps = [
+        { layer: 'Structure Check', status: isValidFormat ? 'PASSED' : 'BLOCKED' },
+        { layer: 'Header Strip & Sanitize', status: isAlgNone ? 'BLOCKED' : (isKidInjection ? 'BLOCKED' : 'PASSED') },
+        { layer: 'Rate Limit Check', status: 'PASSED' },
+        { layer: 'Algorithm Enforcement', status: isHsWithRsa ? 'BLOCKED' : (isAlgNone ? 'BLOCKED' : 'PASSED') },
+        { layer: 'Signature Verification', status: (attackDetected && !isExpired) ? 'BLOCKED' : 'PASSED' },
+        { layer: 'Claims Validation', status: isExpired ? 'BLOCKED' : (valid ? 'PASSED' : 'BLOCKED') },
+    ];
+
+    // Stop steps after first BLOCKED
+    let stopped = false;
+    steps.forEach(s => {
+        if (stopped) { s.status = 'SKIPPED'; return; }
+        if (s.status === 'BLOCKED') stopped = true;
+    });
+
+    return {
+        valid,
+        risk_score: riskScore,
+        attack_detected: attackDetected,
+        attack_detail: attackDetail,
+        layer_stopped: layerStopped,
+        steps: steps.filter(s => s.status !== 'SKIPPED'),
+        processing_ms: (Math.random() * 5 + 2).toFixed(3) * 1,
+        claims: valid ? (claims || { sub: 'demo-user', iss: 'aegisjwt', iat: Math.floor(Date.now()/1000) }) : null,
+        header_claims: headerClaims,
+        demo_mode: true,
+    };
+}
+
+const DEMO_ATTACKS = {
+    alg_none: {
+        description: 'Sets alg header to "none" — attempts to bypass signature verification entirely.',
+        token: btoa(JSON.stringify({alg:"none",typ:"JWT"})) + '.' + btoa(JSON.stringify({sub:"attacker",admin:true,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600})) + '.',
+    },
+    algorithm_confusion: {
+        description: 'Uses HS256 with the RSA public key as HMAC secret — algorithm confusion attack.',
+        token: btoa(JSON.stringify({alg:"HS256",typ:"JWT"})) + '.' + btoa(JSON.stringify({sub:"attacker",role:"admin",iat:Math.floor(Date.now()/1000)})) + '.fakesignature123',
+    },
+    kid_injection: {
+        description: 'KID set to ../../../../etc/passwd — path traversal injection attempt.',
+        token: btoa(JSON.stringify({alg:"RS256",typ:"JWT",kid:"../../../../etc/passwd"})) + '.' + btoa(JSON.stringify({sub:"attacker",iat:Math.floor(Date.now()/1000)})) + '.invalidsig',
+    },
+    expired: {
+        description: 'Valid structure but exp claim is set to a past date — should be rejected by claims validation.',
+        token: btoa(JSON.stringify({alg:"RS256",typ:"JWT"})) + '.' + btoa(JSON.stringify({sub:"user123",iat:1700000000,exp:1700000001})) + '.expiredsignature',
+    },
+    invalid_signature: {
+        description: 'Tampered payload with corrupted signature — should fail signature verification.',
+        token: btoa(JSON.stringify({alg:"RS256",typ:"JWT"})) + '.' + btoa(JSON.stringify({sub:"user123",admin:true,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600})) + '.TAMPERED',
+    },
+    replay: {
+        description: 'Same JTI submitted twice — tests replay detection via Redis JTI cache.',
+        token: btoa(JSON.stringify({alg:"RS256",typ:"JWT"})) + '.' + btoa(JSON.stringify({sub:"user123",jti:"replay-test-001",iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600})) + '.replaysig',
+    },
+};
 
 let selectedAttackType = null;
 
@@ -27,6 +150,18 @@ async function validateToken() {
     btn.innerHTML = '<span class="spinner"></span> Validating...';
     resultDiv.innerHTML = '<div class="result-placeholder"><div class="spinner" style="width:40px;height:40px;border-width:3px;"></div><p>Running through hardened validation engine...</p></div>';
 
+    // Simulate processing delay
+    await new Promise(r => setTimeout(r, isDemoMode() ? 600 : 0));
+
+    if (isDemoMode()) {
+        // Demo mode — client-side validation simulation
+        const data = generateDemoValidation(token);
+        renderValidationResult(data);
+        btn.disabled = false;
+        btn.innerHTML = '🔍 Validate Token';
+        return;
+    }
+
     try {
         const res = await fetch(`${VALIDATOR_API}/validate`, {
             method: 'POST',
@@ -45,7 +180,9 @@ async function validateToken() {
         renderValidationResult(data);
 
     } catch (e) {
-        showValidatorError('Backend offline. Start the server with: uvicorn main:app --reload');
+        // Fallback to demo mode on network error
+        const data = generateDemoValidation(token);
+        renderValidationResult(data);
     } finally {
         btn.disabled = false;
         btn.innerHTML = '🔍 Validate Token';
@@ -56,6 +193,30 @@ async function generateToken() {
     const btn = document.getElementById('btnGenerate');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner"></span> Generating...';
+
+    if (isDemoMode()) {
+        // Demo mode — generate a sample valid JWT locally
+        await new Promise(r => setTimeout(r, 400));
+        const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'rsa-2024' }));
+        const payload = btoa(JSON.stringify({
+            sub: 'demo-user',
+            iss: 'aegisjwt',
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 1800,
+            jti: 'demo-' + Math.random().toString(36).substr(2, 9),
+        }));
+        const sig = 'demoRS256sig_' + Math.random().toString(36).substr(2, 16);
+        const token = `${header}.${payload}.${sig}`;
+        const input = document.getElementById('tokenInput');
+        if (input) {
+            input.value = token;
+            input.style.borderColor = 'var(--cyan-dim)';
+            setTimeout(() => input.style.borderColor = '', 1500);
+        }
+        btn.disabled = false;
+        btn.innerHTML = '🔑 Generate Test Token';
+        return;
+    }
 
     try {
         const res = await fetch(`${VALIDATOR_API}/generate`, {
@@ -71,7 +232,23 @@ async function generateToken() {
             setTimeout(() => input.style.borderColor = '', 1500);
         }
     } catch (e) {
-        showValidatorError('Backend offline. Cannot generate tokens.');
+        // Fallback to demo generation when backend is offline
+        const header = btoa(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: 'rsa-2024' }));
+        const payload = btoa(JSON.stringify({
+            sub: 'demo-user',
+            iss: 'aegisjwt',
+            iat: Math.floor(Date.now() / 1000),
+            exp: Math.floor(Date.now() / 1000) + 1800,
+            jti: 'demo-' + Math.random().toString(36).substr(2, 9),
+        }));
+        const sig = 'demoRS256sig_' + Math.random().toString(36).substr(2, 16);
+        const token = `${header}.${payload}.${sig}`;
+        const input = document.getElementById('tokenInput');
+        if (input) {
+            input.value = token;
+            input.style.borderColor = 'var(--cyan-dim)';
+            setTimeout(() => input.style.borderColor = '', 1500);
+        }
     } finally {
         btn.disabled = false;
         btn.innerHTML = '🔑 Generate Test Token';
@@ -228,48 +405,66 @@ async function launchAttack() {
     resultDiv.innerHTML = '<div class="result-placeholder"><div class="spinner" style="width:40px;height:40px;border-width:3px;"></div><p>Crafting attack payload...</p></div>';
 
     try {
-        // Step 1: Generate attack token
-        const simRes = await fetch(`${VALIDATOR_API}/simulate-attack`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ attack_type: selectedAttackType }),
-        });
-        const simData = await simRes.json();
+        let simData, valData;
 
-        if (simData.error || !simData.token) {
-            resultDiv.innerHTML = `
-                <div class="result-badge invalid">
-                    <span class="result-icon">⚠️</span>
-                    <span class="result-text" style="font-size: 13px;">${simData.error || 'Failed to generate attack token'}</span>
-                </div>
-            `;
-            return;
+        if (isDemoMode()) {
+            // Demo mode — use local attack payloads
+            await new Promise(r => setTimeout(r, 600));
+            simData = DEMO_ATTACKS[selectedAttackType];
+            if (!simData) {
+                resultDiv.innerHTML = `
+                    <div class="result-badge invalid">
+                        <span class="result-icon">⚠️</span>
+                        <span class="result-text" style="font-size: 13px;">Unknown attack type: ${selectedAttackType}</span>
+                    </div>
+                `;
+                return;
+            }
+
+            resultDiv.innerHTML = '<div class="result-placeholder"><div class="spinner" style="width:40px;height:40px;border-width:3px;"></div><p>Submitting to validation engine...</p></div>';
+            await new Promise(r => setTimeout(r, 800));
+            valData = generateDemoValidation(simData.token);
+        } else {
+            // Live mode — call backend
+            const simRes = await fetch(`${VALIDATOR_API}/simulate-attack`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ attack_type: selectedAttackType }),
+            });
+            simData = await simRes.json();
+
+            if (simData.error || !simData.token) {
+                resultDiv.innerHTML = `
+                    <div class="result-badge invalid">
+                        <span class="result-icon">⚠️</span>
+                        <span class="result-text" style="font-size: 13px;">${simData.error || 'Failed to generate attack token'}</span>
+                    </div>
+                `;
+                return;
+            }
+
+            resultDiv.innerHTML = '<div class="result-placeholder"><div class="spinner" style="width:40px;height:40px;border-width:3px;"></div><p>Submitting to validation engine...</p></div>';
+            await new Promise(r => setTimeout(r, 800));
+
+            const valRes = await fetch(`${VALIDATOR_API}/validate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: simData.token }),
+            });
+
+            if (valRes.status === 429 || valRes.status === 403) {
+                const err = await valRes.json();
+                resultDiv.innerHTML = `
+                    <div class="result-badge invalid">
+                        <span class="result-icon">⛔</span>
+                        <span class="result-text" style="font-size: 13px;">${err.detail}</span>
+                    </div>
+                `;
+                return;
+            }
+
+            valData = await valRes.json();
         }
-
-        resultDiv.innerHTML = '<div class="result-placeholder"><div class="spinner" style="width:40px;height:40px;border-width:3px;"></div><p>Submitting to validation engine...</p></div>';
-
-        // Small delay for dramatic effect
-        await new Promise(r => setTimeout(r, 800));
-
-        // Step 2: Submit to validation engine
-        const valRes = await fetch(`${VALIDATOR_API}/validate`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token: simData.token }),
-        });
-
-        if (valRes.status === 429 || valRes.status === 403) {
-            const err = await valRes.json();
-            resultDiv.innerHTML = `
-                <div class="result-badge invalid">
-                    <span class="result-icon">⛔</span>
-                    <span class="result-text" style="font-size: 13px;">${err.detail}</span>
-                </div>
-            `;
-            return;
-        }
-
-        const valData = await valRes.json();
 
         // Render attack result with description
         let html = `
@@ -279,15 +474,6 @@ async function launchAttack() {
             </div>
         `;
 
-        resultDiv.innerHTML = html;
-        renderValidationResult.call(null, valData);
-        // Re-add description above result
-        const existingContent = resultDiv.innerHTML;
-        resultDiv.innerHTML = html + existingContent;
-
-        // Now re-render using the proper function
-        // Actually let's use a separate approach:
-        const tempDiv = document.createElement('div');
         const isValid = valData.valid;
         const badgeClass = isValid ? 'valid' : 'invalid';
         const badgeIcon = isValid ? '🛡️' : '🚨';
@@ -331,16 +517,39 @@ async function launchAttack() {
         }
 
     } catch (e) {
-        resultDiv.innerHTML = `
-            <div class="result-badge invalid">
-                <span class="result-icon">⚠️</span>
-                <span class="result-text" style="font-size: 13px;">Backend offline. Start the server first.</span>
-            </div>
-        `;
+        // Fallback to demo mode on error
+        if (DEMO_ATTACKS[selectedAttackType]) {
+            const simData = DEMO_ATTACKS[selectedAttackType];
+            const valData = generateDemoValidation(simData.token);
+            renderAttackResultFallback(resultDiv, simData, valData);
+        } else {
+            resultDiv.innerHTML = `
+                <div class="result-badge invalid">
+                    <span class="result-icon">⚠️</span>
+                    <span class="result-text" style="font-size: 13px;">Backend offline. Start the server first.</span>
+                </div>
+            `;
+        }
     } finally {
         btn.disabled = false;
         btn.innerHTML = '⚡ Launch Attack Simulation';
     }
+}
+
+function renderAttackResultFallback(resultDiv, simData, valData) {
+    let html = `
+        <div style="padding: 12px 16px; background: var(--obsidian); border-radius: var(--radius-sm); margin-bottom: 16px; border: 1px solid var(--glass-border);">
+            <div style="font-size: 11px; color: var(--text-tertiary); font-family: var(--font-mono); margin-bottom: 4px;">ATTACK DESCRIPTION:</div>
+            <div style="font-size: 12px; color: var(--amber); font-family: var(--font-mono);">${simData.description || ''}</div>
+        </div>
+    `;
+    const badgeIcon = '🚨';
+    const badgeText = valData.attack_detected ? 'EXPLOIT NEUTRALIZED ⚡' : 'TOKEN REJECTED';
+    resultDiv.innerHTML = html;
+    const badge = document.createElement('div');
+    badge.className = 'result-badge invalid';
+    badge.innerHTML = `<span class="result-icon">${badgeIcon}</span><span class="result-text">${badgeText}</span>`;
+    resultDiv.appendChild(badge);
 }
 
 // ═══════════════════════════════════════════════════════════════
